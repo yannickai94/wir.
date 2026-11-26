@@ -24,16 +24,16 @@
 body[data-theme="nacht"]{
   --bg:#0B1533;--bg2:#13204A;--ink:#F3EEE2;--muted:#9AA6C8;--line:rgba(243,238,226,.12);
   --visited:#E9B85C;--wish:#E7908F;--ocean:#0F1D45;--land:#1D2C5E;--stroke:rgba(243,238,226,.18);
-  --sheet:rgba(17,28,64,.86);--chip:rgba(243,238,226,.08);--atmo:#6E8BFF;--onAccent:#1A1405;
+  --sheet:rgba(17,28,64,.86);--sheetSolid:#111C42;--chip:rgba(243,238,226,.08);--atmo:#6E8BFF;--onAccent:#1A1405;
 }
 /* Hell & modern */
 body[data-theme="hell"]{
   --bg:#EEF3F8;--bg2:#FFFFFF;--ink:#16253D;--muted:#6A7A92;--line:rgba(22,37,61,.1);
   --visited:#1E9C86;--wish:#F0A93A;--ocean:#D4E4F2;--land:#F7F9FC;--stroke:rgba(22,37,61,.2);
-  --sheet:rgba(255,255,255,.9);--chip:rgba(22,37,61,.06);--atmo:#9CC3EA;--onAccent:#FFFFFF;
+  --sheet:rgba(255,255,255,.9);--sheetSolid:#FFFFFF;--chip:rgba(22,37,61,.06);--atmo:#9CC3EA;--onAccent:#FFFFFF;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px}
 body{transition:background .5s}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 input,textarea,select{font:inherit;color:var(--ink)}
@@ -75,9 +75,12 @@ nav .add svg{width:26px;height:26px;stroke-width:2.2}
 /* Sheets */
 .scrim{position:fixed;inset:0;background:rgba(5,10,25,.35);opacity:0;pointer-events:none;transition:opacity .35s;z-index:9}
 .scrim.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:var(--sheet);backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3);border-radius:28px 28px 0 0;border-top:1px solid var(--line);transform:translateY(105%);transition:transform .45s var(--ease);z-index:10;display:flex;flex-direction:column;padding-bottom:var(--safe-b)}
+.sheet{position:fixed;left:0;right:0;bottom:-120px;max-height:calc(100% - var(--safe-t) - 64px + 120px);background:var(--sheetSolid);border-radius:28px 28px 0 0;border-top:1px solid var(--line);box-shadow:0 -10px 40px rgba(0,0,0,.25);transform:translateY(110%);transition:transform .45s var(--ease);z-index:10;display:flex;flex-direction:column;padding-bottom:calc(var(--safe-b) + 120px)}
 .sheet.on{transform:translateY(0)}
-.grab{padding:10px 0 4px;display:flex;justify-content:center;touch-action:none}
+.grab{position:relative;height:40px;flex:0 0 40px;display:flex;justify-content:center;align-items:center;touch-action:none}
+.grab .x{position:absolute;right:14px;top:8px;width:32px;height:32px;border-radius:50%;background:var(--chip);display:grid;place-items:center;font-size:18px;line-height:1;color:var(--muted)}
+body.sheet-open nav,body.sheet-open .switch{opacity:0;pointer-events:none}
+nav,.switch{transition:opacity .3s}
 .grab i{width:38px;height:5px;border-radius:3px;background:var(--line);background:color-mix(in srgb,var(--ink) 25%,transparent)}
 .sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 20px 28px}
 .sheet h2{font-family:var(--serif);font-weight:400;font-size:38px;line-height:1;margin:6px 0 4px}
@@ -202,7 +205,7 @@ input[type=date].input{min-height:48px}
 </nav>
 
 <div class="scrim" id="scrim"></div>
-<div class="sheet" id="sheet"><div class="grab" id="grab"><i></i></div><div class="sheet-body" id="sheetBody"></div></div>
+<div class="sheet" id="sheet"><div class="grab" id="grab"><i></i><button class="x" id="sheetX" aria-label="Schließen">×</button></div><div class="sheet-body" id="sheetBody"></div></div>
 <div id="viewer"><div class="track" id="track"></div><button class="close" id="vClose">×</button><div class="count" id="vCount"></div></div>
 <div id="toast"></div>
 <input type="file" id="filePhotos" accept="image/*" multiple hidden>
@@ -217,18 +220,20 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const regionDE = new Intl.DisplayNames(['de'], {type: 'region'});
 const ccName = cc => { try { return regionDE.of(cc) || cc; } catch (e) { return cc; } };
 const CONT_DE = {'Europe':'Europa','Asia':'Asien','Africa':'Afrika','North America':'Nordamerika','South America':'Südamerika','Oceania':'Ozeanien','Antarctica':'Antarktis'};
-const ISO_FIX = {FRA:'FR', NOR:'NO', CYN:'CY', SOL:'SO', KOS:'XK'};
-const GEO_URL = 'https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson';
+const ISO_FIX = {FRA:'FR', NOR:'NO', CYN:'CY', SOL:'SO', KOS:'XK', KAS:'IN'};
+const GEO_URL = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_admin_0_countries.geojson';
+const GEO_VER = 'ne50-v6';
 
 /* ---------- Storage (IndexedDB) ---------- */
 let db;
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('wir-reisen', 1);
+    const r = indexedDB.open('wir-reisen', 2);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('places')) d.createObjectStore('places', {keyPath: 'id'});
       if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath: 'id'});
+      if (!d.objectStoreNames.contains('geo')) d.createObjectStore('geo', {keyPath: 'id'});
     };
     r.onsuccess = () => { db = r.result; res(); };
     r.onerror = () => rej(r.error);
@@ -246,6 +251,37 @@ const getAll = store => new Promise((res, rej) => { const r = db.transaction(sto
 const getOne = (store, id) => new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const put = (store, v) => tx(store, 'readwrite', s => { s.put(v); });
 const del = (store, id) => tx(store, 'readwrite', s => { s.delete(id); });
+
+/* ---------- Geo ---------- */
+function slimGeo(raw) {
+  const r2 = v => Math.round(v * 100) / 100;
+  const thin = (rg, tol) => { const o = []; rg.forEach(([x, y], i) => { const a = r2(x), b = r2(y); const l = o[o.length - 1]; if (!l || (i === rg.length - 1 ? (l[0] !== a || l[1] !== b) : Math.hypot(l[0] - a, l[1] - b) >= tol)) o.push([a, b]); }); if (o.length > 1) { const f = o[0], l = o[o.length - 1]; if (f[0] !== l[0] || f[1] !== l[1]) o.push([f[0], f[1]]); } return o; };
+  const ring = rg => { let o = thin(rg, 0.14); if (o.length < 5) o = thin(rg, 0.03); if (o.length < 4) o = thin(rg, 0.005); return o.length >= 4 ? o : null; };
+  const poly = pl => { const rs = []; for (let k = 0; k < pl.length; k++) { const r = ring(pl[k]); if (r) rs.push(r); else if (k === 0) return null; } return rs; };
+  const out = [];
+  raw.forEach(f => {
+    const p = f.properties; if (p.CONTINENT === 'Antarctica' || p.ISO_A2 === 'AQ') return;
+    let iso = p.ISO_A2_EH && p.ISO_A2_EH !== '-99' ? p.ISO_A2_EH : p.ISO_A2 && p.ISO_A2 !== '-99' ? p.ISO_A2 : (ISO_FIX[p.ADM0_A3] || p.ADM0_A3);
+    const g = f.geometry; if (!g) return;
+    const polys = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).map(poly).filter(Boolean)
+      .map(pp => d3.geoArea({type: 'Polygon', coordinates: pp}) > 2 * Math.PI ? pp.map(r => r.slice().reverse()) : pp);
+    if (!polys.length) return;
+    const geometry = polys.length === 1 ? {type: 'Polygon', coordinates: polys[0]} : {type: 'MultiPolygon', coordinates: polys};
+    let de = ccName(iso); if (de === iso) de = p.NAME_DE || p.NAME;
+    const nf = {type: 'Feature', properties: {_iso: iso, _de: de, _alt: [p.NAME_DE, p.NAME, p.NAME_LONG].filter(Boolean).join(' | '), NAME: p.NAME, CONTINENT: p.CONTINENT}, geometry};
+    const a = d3.geoArea(nf);
+    const biggest = polys.map(pp => ({type: 'Feature', geometry: {type: 'Polygon', coordinates: pp}})).sort((x, y) => { return d3.geoArea(y) - d3.geoArea(x); })[0];
+    const c = d3.geoCentroid(biggest);
+    nf.properties._c = [r2(c[0]), r2(c[1])];
+    nf.properties._small = a * 40.6e6 < 9000;
+    out.push(nf);
+  });
+  const cnt = {}; out.forEach(f => cnt[f.properties._iso] = (cnt[f.properties._iso] || 0) + 1);
+  out.forEach(f => { if (cnt[f.properties._iso] > 1) f.properties._small = false; });
+  return out;
+}
+const centerOf = f => f.properties._c || d3.geoCentroid(f);
+let microMarkers = [];
 
 /* ---------- State ---------- */
 let places = [];
@@ -324,9 +360,9 @@ function initGlobe() {
     .polygonsTransitionDuration(600)
     .onPolygonClick(f => openCountry(f.properties._iso))
     .pointLat('lat').pointLng('lng')
-    .pointAltitude(0.015).pointRadius(0.32).pointsMerge(false)
+    .pointAltitude(p => p.kind === 'micro' ? 0.008 : 0.015).pointRadius(p => p.kind === 'micro' ? 0.22 : 0.32).pointsMerge(false)
     .pointsTransitionDuration(600)
-    .onPointClick(p => openPlace(p.id))
+    .onPointClick(p => p.kind === 'micro' ? openCountry(p.iso) : openPlace(p.id))
     .ringLat('lat').ringLng('lng').ringMaxRadius(5).ringPropagationSpeed(2.2).ringRepeatPeriod(1100)
     .arcStartLat(d => d.a.lat).arcStartLng(d => d.a.lng).arcEndLat(d => d.b.lat).arcEndLng(d => d.b.lng)
     .arcDashLength(0.45).arcDashGap(0.25).arcDashAnimateTime(2800).arcStroke(0.45).arcAltitudeAutoScale(0.35)
@@ -348,8 +384,8 @@ function styleGlobe() {
     .polygonCapColor(f => visited.has(f.properties._iso) ? V : wish.has(f.properties._iso) ? hexA(W, .55) : L)
     .polygonStrokeColor(() => S)
     .polygonAltitude(f => visited.has(f.properties._iso) ? 0.018 : 0.006)
-    .pointColor(p => p.status === 'visited' ? (theme === 'nacht' ? '#FFF6DE' : '#0E5E50') : W)
-    .pointsData(cities())
+    .pointColor(p => p.kind === 'micro' ? (visited.has(p.iso) ? V : wish.has(p.iso) ? W : hexA(theme === 'nacht' ? '#F3EEE2' : '#16253D', .35)) : p.status === 'visited' ? (theme === 'nacht' ? '#FFF6DE' : '#0E5E50') : W)
+    .pointsData([...microMarkers, ...cities()])
     .arcColor(() => [hexA(V, 0), hexA(theme === 'nacht' ? '#FFF6DE' : V, .95), hexA(V, 0)])
     .arcsData(tripArcs())
     .ringColor(() => t => hexA(V, 1 - t))
@@ -378,14 +414,20 @@ function renderFlat() {
   const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${w} ${h}`);
   const proj = d3.geoNaturalEarth1().fitExtent([[0, 0], [w, h]], {type: 'Sphere'});
   const path = d3.geoPath(proj);
+  svg.append('rect').attr('width', w).attr('height', h).attr('fill', css('--ocean'));
   const g = svg.append('g');
-  g.append('path').datum({type: 'Sphere'}).attr('d', path).attr('fill', css('--ocean')).attr('stroke', css('--stroke')).attr('stroke-width', .6);
+  g.append('path').datum({type: 'Sphere'}).attr('d', path).attr('fill', css('--ocean'));
   g.append('path').datum(d3.geoGraticule10()).attr('d', path).attr('fill', 'none').attr('stroke', css('--stroke')).attr('stroke-width', .3).attr('opacity', .5);
   g.selectAll('path.c').data(features).join('path').attr('class', 'c').attr('d', path)
     .attr('fill', f => visited.has(f.properties._iso) ? css('--visited') : wish.has(f.properties._iso) ? hexA(css('--wish'), .55) : css('--land'))
     .attr('stroke', css('--stroke')).attr('stroke-width', .4).attr('vector-effect', 'non-scaling-stroke')
     .on('click', (e, f) => openCountry(f.properties._iso));
-  const pts = g.selectAll('circle').data(cities()).join('circle')
+  const mic = g.selectAll('circle.m').data(microMarkers).join('circle').attr('class', 'm')
+    .attr('cx', d => proj([d.lng, d.lat])[0]).attr('cy', d => proj([d.lng, d.lat])[1]).attr('r', 2.6)
+    .attr('fill', d => visited.has(d.iso) ? css('--visited') : wish.has(d.iso) ? css('--wish') : css('--land'))
+    .attr('stroke', css('--stroke')).attr('stroke-width', .8)
+    .on('click', (e, d) => { e.stopPropagation(); openCountry(d.iso); });
+  const pts = g.selectAll('circle.p').data(cities()).join('circle').attr('class', 'p')
     .attr('cx', d => proj([d.lng, d.lat])[0]).attr('cy', d => proj([d.lng, d.lat])[1]).attr('r', 4)
     .attr('fill', d => d.status === 'visited' ? (theme === 'nacht' ? '#FFF6DE' : '#0E5E50') : css('--wish'))
     .attr('stroke', css('--bg')).attr('stroke-width', 1.2)
@@ -394,6 +436,7 @@ function renderFlat() {
   const zoom = d3.zoom().scaleExtent([kMin, 16]).translateExtent(sb).on('zoom', e => {
     g.attr('transform', e.transform);
     pts.attr('r', 4 / Math.sqrt(e.transform.k)).attr('stroke-width', 1.2 / e.transform.k);
+    mic.attr('r', 2.6 / Math.sqrt(e.transform.k)).attr('stroke-width', .8 / e.transform.k);
   });
   svg.call(zoom);
   const prev = flat && flat.w === w ? d3.zoomTransform(flat.svg.node()) : null;
@@ -436,23 +479,40 @@ function updateHeadline() {
 let sheetOnClose = null;
 function openSheet(html, after) {
   $('#sheetBody').innerHTML = html; $('#sheetBody').scrollTop = 0;
-  $('#sheet').classList.add('on'); $('#scrim').classList.add('on');
+  $('#sheet').classList.add('on'); $('#scrim').classList.add('on'); document.body.classList.add('sheet-open');
   if (after) after($('#sheetBody'));
 }
 function closeSheet() {
-  $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on');
+  $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); document.body.classList.remove('sheet-open');
   document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === 'map'));
   if (sheetOnClose) { sheetOnClose(); sheetOnClose = null; }
 }
 $('#scrim').onclick = closeSheet;
-(() => { // drag to close
-  let y0 = null, dy = 0; const sh = $('#sheet');
-  const start = e => { y0 = e.touches[0].clientY; sh.style.transition = 'none'; };
-  const move = e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
-  const end = () => { sh.style.transition = ''; sh.style.transform = ''; if (dy > 110) closeSheet(); y0 = null; dy = 0; };
-  $('#grab').addEventListener('touchstart', start, {passive: true});
-  $('#grab').addEventListener('touchmove', move, {passive: true});
-  $('#grab').addEventListener('touchend', end);
+$('#sheetX').onclick = closeSheet;
+(() => { // drag to close: on handle, or anywhere when content is scrolled to top
+  const sh = $('#sheet'), bd = $('#sheetBody');
+  let y0 = null, dy = 0, fromGrab = false, active = false;
+  sh.addEventListener('touchstart', e => {
+    if (e.target.closest('input,textarea,select,.photos-in,.chips')) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; active = false;
+    fromGrab = !!e.target.closest('#grab');
+  }, {passive: true});
+  sh.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    const d = e.touches[0].clientY - y0;
+    if (!active) {
+      if (d > 6 && (fromGrab || bd.scrollTop <= 0)) { active = true; sh.style.transition = 'none'; }
+      else if (d < -6 || (!fromGrab && bd.scrollTop > 0)) { y0 = null; return; }
+      else return;
+    }
+    e.preventDefault();
+    dy = Math.max(0, d); sh.style.transform = `translateY(${dy}px)`;
+  }, {passive: false});
+  const end = () => {
+    if (active) { sh.style.transition = ''; sh.style.transform = ''; if (dy > 90) closeSheet(); }
+    y0 = null; active = false; dy = 0;
+  };
+  sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
 })();
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200); }
 
@@ -507,7 +567,7 @@ function openEditor(existing, preset) {
         if (q.length < 2) { res.innerHTML = ''; return; }
         if (p.kind === 'country') {
           const ql = q.toLowerCase();
-          const hits = features.filter(f => f.properties._de.toLowerCase().includes(ql) || f.properties.NAME.toLowerCase().includes(ql)).slice(0, 8);
+          const seen = new Set(); const hits = features.filter(f => (f.properties._de + ' | ' + (f.properties._alt || '')).toLowerCase().includes(ql) && !seen.has(f.properties._iso) && seen.add(f.properties._iso)).slice(0, 8);
           res.innerHTML = hits.map(f => `<button data-iso="${f.properties._iso}">${esc(f.properties._de)}<small>${esc(CONT_DE[f.properties.CONTINENT] || '')}</small></button>`).join('') || `<button disabled>Kein Land gefunden</button>`;
           return;
         }
@@ -530,7 +590,7 @@ function openEditor(existing, preset) {
       res.onclick = e => {
         const b = e.target.closest('button'); if (!b || b.disabled) return;
         if (b.dataset.iso) {
-          const f = byIso[b.dataset.iso]; const c = d3.geoCentroid(f);
+          const f = byIso[b.dataset.iso]; const c = centerOf(f);
           picked = {name: f.properties._de, cc: f.properties._iso, lat: c[1], lng: c[0], country: f.properties._de};
         } else {
           const h = res._data[+b.dataset.k], a = h.address || {};
@@ -625,7 +685,7 @@ function openPlace(id) {
 function openCountry(iso) {
   const f = byIso[iso]; if (!f) return;
   const name = f.properties._de;
-  const c = d3.geoCentroid(f);
+  const c = centerOf(f);
   flyTo({lat: c[1], lng: c[0], kind: 'country'});
   const {visited, wish} = countryStatus();
   const inC = places.filter(p => p.cc === iso);
@@ -713,7 +773,8 @@ function openTrips() {
 function openStats() {
   const {visited, wish} = countryStatus();
   const vc = cities().filter(c => c.status === 'visited');
-  const pct = Math.round(visited.size / 195 * 1000) / 10;
+  const allIso = new Set(features.map(f => f.properties._iso)).size || 1;
+  const pct = Math.round(visited.size / allIso * 1000) / 10;
   const contTotal = {}, contV = {};
   features.forEach(f => { const k = f.properties.CONTINENT; if (!CONT_DE[k] || k === 'Antarctica') return; contTotal[k] = (contTotal[k] || 0) + 1; if (visited.has(f.properties._iso)) contV[k] = (contV[k] || 0) + 1; });
   const nCont = Object.keys(contV).length;
@@ -722,7 +783,7 @@ function openStats() {
   openSheet(`
     <h2>Unsere Zahlen</h2>
     <div class="bign">${visited.size}</div>
-    <p>${visited.size === 1 ? 'Land' : 'Länder'} gemeinsam bereist, ${String(pct).replace('.', ',')} % der Welt</p>
+    <p>${visited.size === 1 ? 'Land' : 'Länder und Gebiete'} gemeinsam bereist, ${String(pct).replace('.', ',')} % von ${allIso}</p>
     <div class="ring"><i style="width:0" id="pbar"></i></div>
     <div class="kpis">
       <div><b>${vc.length}</b><span>Städte</span></div>
@@ -830,14 +891,16 @@ async function boot() {
   applyTheme();
   try { await openDB(); } catch (e) { toast('Speicher nicht verfügbar. Privates Surfen aus?'); }
   try {
-    const geo = await (await fetch(GEO_URL)).json();
-    features = geo.features.filter(f => f.properties.ISO_A2 !== 'AQ' && f.properties.CONTINENT !== 'Antarctica').map(f => {
-      const p = f.properties;
-      p._iso = (p.ISO_A2 && p.ISO_A2 !== '-99') ? p.ISO_A2 : (ISO_FIX[p.ADM0_A3] || p.ADM0_A3);
-      p._de = ccName(p._iso); if (p._de === p._iso) p._de = p.NAME;
-      return f;
-    });
+    let cached = db ? await getOne('geo', GEO_VER).catch(() => null) : null;
+    if (!cached) {
+      $('#loading span').textContent = 'wir.';
+      const raw = await (await fetch(GEO_URL)).json();
+      cached = {id: GEO_VER, features: slimGeo(raw.features)};
+      if (db) put('geo', cached).catch(() => {});
+    }
+    features = cached.features;
     features.forEach(f => { if (!byIso[f.properties._iso]) byIso[f.properties._iso] = f; });
+    microMarkers = features.filter(f => f.properties._small).map(f => ({kind: 'micro', iso: f.properties._iso, lat: f.properties._c[1], lng: f.properties._c[0]}));
   } catch (e) { toast('Karte braucht beim ersten Start Internet'); }
   if (db) {
     places = await getAll('places');
