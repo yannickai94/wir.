@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="wir.">
+<meta name="theme-color" content="#0B1533">
+<title>wir.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+:root{
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
+  --serif:"Instrument Serif",Georgia,serif;--sans:"Manrope",-apple-system,system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+/* Nachthimmel */
+body[data-theme="nacht"]{
+  --bg:#0B1533;--bg2:#13204A;--ink:#F3EEE2;--muted:#9AA6C8;--line:rgba(243,238,226,.12);
+  --visited:#E9B85C;--wish:#E7908F;--ocean:#0F1D45;--land:#1D2C5E;--stroke:rgba(243,238,226,.18);
+  --sheet:rgba(17,28,64,.86);--chip:rgba(243,238,226,.08);--atmo:#6E8BFF;--onAccent:#1A1405;
+}
+/* Hell & modern */
+body[data-theme="hell"]{
+  --bg:#EEF3F8;--bg2:#FFFFFF;--ink:#16253D;--muted:#6A7A92;--line:rgba(22,37,61,.1);
+  --visited:#1E9C86;--wish:#F0A93A;--ocean:#D4E4F2;--land:#F7F9FC;--stroke:rgba(22,37,61,.2);
+  --sheet:rgba(255,255,255,.9);--chip:rgba(22,37,61,.06);--atmo:#9CC3EA;--onAccent:#FFFFFF;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px}
+body{transition:background .5s}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea,select{font:inherit;color:var(--ink)}
+#stage{position:fixed;inset:0}
+#globe,#flat{position:absolute;inset:0}
+#flat{display:none;touch-action:none}
+#flat svg{width:100%;height:100%;display:block}
+body[data-view="flat"] #flat{display:block}
+body[data-view="flat"] #globe{display:none}
+body[data-theme="nacht"] #stage{background:radial-gradient(120% 80% at 50% 40%,#16265A 0%,#0B1533 55%,#070E24 100%)}
+body[data-theme="hell"] #stage{background:radial-gradient(120% 80% at 50% 40%,#FFFFFF 0%,#EEF3F8 60%,#E2EAF3 100%)}
+#stars{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .6s}
+body[data-theme="nacht"] #stars{opacity:1}
+
+/* Header */
+header{position:fixed;left:0;right:0;top:0;padding:calc(var(--safe-t) + 10px) 20px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
+header>*{pointer-events:auto}
+header::before{content:"";position:absolute;inset:0 0 -40px;background:linear-gradient(var(--bg) 30%,transparent);opacity:.85;z-index:-1;pointer-events:none}
+.brand h1{font-family:var(--serif);font-weight:400;font-size:52px;line-height:.9;margin:0;letter-spacing:-.5px}
+.brand p{margin:6px 0 0;color:var(--muted);font-size:14px}
+.brand b{color:var(--ink);font-weight:600}
+.hbtns{display:flex;gap:8px;margin-top:6px}
+.iconbtn{width:42px;height:42px;border-radius:50%;background:var(--sheet);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);display:grid;place-items:center;border:1px solid var(--line)}
+.iconbtn svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.7}
+
+/* View switch */
+.switch{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 92px);display:flex;padding:4px;border-radius:999px;background:var(--sheet);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line);z-index:5}
+.switch button{padding:8px 16px;border-radius:999px;font-size:14px;font-weight:600;color:var(--muted);transition:all .3s var(--ease)}
+.switch button.on{background:var(--ink);color:var(--bg)}
+
+/* Tab bar */
+nav{position:fixed;left:16px;right:16px;bottom:calc(var(--safe-b) + 14px);height:64px;border-radius:32px;background:var(--sheet);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;z-index:6}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);min-width:60px}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+nav button.on{color:var(--ink)}
+nav .add{width:54px;height:54px;border-radius:50%;background:var(--visited);color:var(--onAccent);display:grid;place-items:center;min-width:0;margin-top:-4px;box-shadow:0 6px 24px color-mix(in srgb,var(--visited) 45%,transparent)}
+nav .add svg{width:26px;height:26px;stroke-width:2.2}
+
+/* Sheets */
+.scrim{position:fixed;inset:0;background:rgba(5,10,25,.35);opacity:0;pointer-events:none;transition:opacity .35s;z-index:9}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;background:var(--sheet);backdrop-filter:blur(26px) saturate(1.3);-webkit-backdrop-filter:blur(26px) saturate(1.3);border-radius:28px 28px 0 0;border-top:1px solid var(--line);transform:translateY(105%);transition:transform .45s var(--ease);z-index:10;display:flex;flex-direction:column;padding-bottom:var(--safe-b)}
+.sheet.on{transform:translateY(0)}
+.grab{padding:10px 0 4px;display:flex;justify-content:center;touch-action:none}
+.grab i{width:38px;height:5px;border-radius:3px;background:var(--line);background:color-mix(in srgb,var(--ink) 25%,transparent)}
+.sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 20px 28px}
+.sheet h2{font-family:var(--serif);font-weight:400;font-size:38px;line-height:1;margin:6px 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+
+.seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin-bottom:14px}
+.seg button{flex:1;padding:9px;border-radius:10px;font-size:14px;font-weight:600;color:var(--muted)}
+.seg button.on{background:var(--bg2);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+body[data-theme="nacht"] .seg button.on{background:rgba(243,238,226,.14)}
+
+.field{margin-bottom:14px}
+.field label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:0 0 6px 2px}
+.input{width:100%;padding:13px 14px;border-radius:14px;border:1px solid var(--line);background:var(--chip);font-size:16px;outline:none;-webkit-appearance:none;appearance:none}
+.input:focus{border-color:var(--visited)}
+textarea.input{min-height:84px;resize:none;line-height:1.45}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=date].input{min-height:48px}
+
+.results{margin:-4px 0 14px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.results:empty{display:none}
+.results button{display:block;width:100%;text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);font-size:15px}
+.results button:last-child{border-bottom:0}
+.results small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.picked{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--visited) 16%,transparent);margin:-4px 0 14px;font-weight:600}
+.picked button{margin-left:auto;color:var(--muted);font-size:13px}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:16px;font-weight:700;font-size:16px;background:var(--visited);color:var(--onAccent);transition:transform .15s}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:var(--chip);color:var(--ink)}
+.btn.danger{background:transparent;color:#E0605A}
+.btn:disabled{opacity:.4}
+.btns{display:grid;gap:10px;margin-top:8px}
+
+.photos-in{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.photos-in .ph{flex:0 0 72px;height:72px;border-radius:12px;background:var(--chip) center/cover;position:relative}
+.photos-in .ph button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;line-height:22px}
+.photos-in .addph{flex:0 0 72px;height:72px;border-radius:12px;border:1.5px dashed var(--stroke);display:grid;place-items:center;color:var(--muted);font-size:26px}
+
+/* Detail */
+.hero{margin:0 -20px 16px;height:240px;background:var(--chip) center/cover;position:relative}
+.hero.empty{height:12px;background:none}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:5px 11px;border-radius:999px;background:var(--chip)}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--visited)}
+.status.wish i{background:var(--wish)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.notes{font-family:var(--serif);font-size:22px;line-height:1.35;margin:4px 0 18px;white-space:pre-wrap}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 0 18px;border-radius:14px;overflow:hidden}
+.grid button{aspect-ratio:1;background:var(--chip) center/cover}
+.list{display:grid;gap:2px}
+.item{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);text-align:left;width:100%}
+.item .th{width:52px;height:52px;border-radius:12px;background:var(--chip) center/cover;flex:0 0 auto;display:grid;place-items:center;font-family:var(--serif);font-size:24px}
+.item .tx{flex:1;min-width:0}
+.item .tx b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .tx small{color:var(--muted);font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--visited);flex:0 0 auto}
+.dot.wish{background:var(--wish)}
+.group{font-family:var(--serif);font-size:24px;margin:20px 0 4px}
+.chips{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
+.chips button{padding:8px 14px;border-radius:999px;background:var(--chip);font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap}
+.chips button.on{background:var(--ink);color:var(--bg)}
+.empty-state{text-align:center;padding:30px 10px;color:var(--muted)}
+.empty-state p{font-family:var(--serif);font-size:26px;color:var(--ink);margin:0 0 6px}
+
+/* Stats */
+.bign{font-family:var(--serif);font-size:120px;line-height:.85;margin:8px 0 0}
+.bign+p{margin:6px 0 22px;color:var(--muted)}
+.ring{position:relative;width:100%;height:10px;border-radius:5px;background:var(--chip);overflow:hidden;margin:0 0 22px}
+.ring i{position:absolute;inset:0 auto 0 0;background:var(--visited);border-radius:5px;transition:width 1.2s var(--ease)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;margin-bottom:24px}
+.kpis div b{display:block;font-family:var(--serif);font-size:44px;font-weight:400;line-height:1}
+.kpis div span{color:var(--muted);font-size:13px}
+.cont{display:grid;gap:10px}
+.cont div{display:grid;grid-template-columns:110px 1fr 30px;align-items:center;gap:10px;font-size:14px}
+.cont .bar{height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
+.cont .bar i{display:block;height:100%;background:var(--visited);border-radius:4px}
+.cont em{font-style:normal;color:var(--muted);text-align:right}
+
+/* Viewer */
+#viewer{position:fixed;inset:0;background:#000;z-index:20;display:none}
+#viewer.on{display:block}
+#viewer .track{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory}
+#viewer .track div{flex:0 0 100%;height:100%;scroll-snap-align:center;display:grid;place-items:center}
+#viewer img{max-width:100%;max-height:100%;object-fit:contain}
+#viewer .close{position:absolute;top:calc(var(--safe-t) + 12px);right:16px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:22px}
+#viewer .count{position:absolute;bottom:calc(var(--safe-b) + 18px);left:0;right:0;text-align:center;color:rgba(255,255,255,.8);font-size:14px}
+
+#toast{position:fixed;left:50%;top:calc(var(--safe-t) + 14px);transform:translate(-50%,calc(-100% - 80px));background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:600;font-size:14px;z-index:30;transition:transform .4s var(--ease);white-space:nowrap}
+#toast.on{transform:translate(-50%,0)}
+#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:40;background:var(--bg);transition:opacity .8s}
+#loading.off{opacity:0;pointer-events:none}
+#loading span{font-family:var(--serif);font-size:64px;animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.35}}
+.settings-row{display:flex;align-items:center;justify-content:space-between;padding:14px 2px;border-bottom:1px solid var(--line)}
+.themepick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:20px}
+.themepick button{border-radius:18px;padding:14px;text-align:left;border:2px solid transparent;font-weight:600}
+.themepick button.on{border-color:var(--visited)}
+.themepick .sw{height:60px;border-radius:12px;margin-bottom:10px;position:relative;overflow:hidden}
+.hint{color:var(--muted);font-size:13px;line-height:1.5;margin:14px 0 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body data-theme="nacht" data-view="globe">
+<div id="loading"><span>wir.</span></div>
+<div id="stage"><canvas id="stars"></canvas><div id="globe"></div><div id="flat"></div></div>
+
+<header>
+  <div class="brand"><h1>wir.</h1><p id="headline">Unsere Welt</p></div>
+  <div class="hbtns">
+    <button class="iconbtn" id="btnTheme" aria-label="Design wechseln"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+    <button class="iconbtn" id="btnMenu" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
+  </div>
+</header>
+
+<div class="switch"><button data-v="globe" class="on">Globus</button><button data-v="flat">Karte</button></div>
+
+<nav>
+  <button data-tab="map" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>Welt</button>
+  <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Orte</button>
+  <button class="add" id="btnAdd" aria-label="Ort hinzufügen"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Zahlen</button>
+  <button data-tab="trips"><svg viewBox="0 0 24 24"><path d="M3 7h18v12H3zM8 7V5h8v2"/></svg>Reisen</button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"><div class="grab" id="grab"><i></i></div><div class="sheet-body" id="sheetBody"></div></div>
+<div id="viewer"><div class="track" id="track"></div><button class="close" id="vClose">×</button><div class="count" id="vCount"></div></div>
+<div id="toast"></div>
+<input type="file" id="filePhotos" accept="image/*" multiple hidden>
+<input type="file" id="fileImport" accept=".json,application/json" hidden>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const regionDE = new Intl.DisplayNames(['de'], {type: 'region'});
+const ccName = cc => { try { return regionDE.of(cc) || cc; } catch (e) { return cc; } };
+const CONT_DE = {'Europe':'Europa','Asia':'Asien','Africa':'Afrika','North America':'Nordamerika','South America':'Südamerika','Oceania':'Ozeanien','Antarctica':'Antarktis'};
+const ISO_FIX = {FRA:'FR', NOR:'NO', CYN:'CY', SOL:'SO', KOS:'XK'};
+const GEO_URL = 'https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson';
+
+/* ---------- Storage (IndexedDB) ---------- */
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('wir-reisen', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('places')) d.createObjectStore('places', {keyPath: 'id'});
+      if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath: 'id'});
+    };
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn) {
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode); const s = t.objectStore(store);
+    const out = fn(s);
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+    t.onerror = () => rej(t.error);
+  });
+}
+const getAll = store => new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const getOne = (store, id) => new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).get(id); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const put = (store, v) => tx(store, 'readwrite', s => { s.put(v); });
+const del = (store, id) => tx(store, 'readwrite', s => { s.delete(id); });
+
+/* ---------- State ---------- */
+let places = [];
+let thumbs = {};          // photoId -> dataURL
+let features = [];
+let byIso = {};
+let theme = localStorage.getItem('wir-theme') || 'nacht';
+let view = localStorage.getItem('wir-view') || 'globe';
+let globe = null, flat = null;
+let lastAdded = null;
+
+function countryStatus() {
+  const visited = new Set(), wish = new Set();
+  places.forEach(p => {
+    if (!p.cc) return;
+    if (p.status === 'visited') visited.add(p.cc);
+  });
+  places.forEach(p => { if (p.cc && p.status === 'wish' && !visited.has(p.cc)) wish.add(p.cc); });
+  return {visited, wish};
+}
+const cities = () => places.filter(p => p.kind === 'city');
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim();
+
+/* ---------- Photos ---------- */
+function loadImg(file) {
+  return new Promise((res, rej) => { const u = URL.createObjectURL(file); const i = new Image(); i.onload = () => res({i, u}); i.onerror = rej; i.src = u; });
+}
+async function processPhoto(file) {
+  const {i, u} = await loadImg(file);
+  const draw = (max, q, asUrl) => {
+    const sc = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(i.naturalWidth * sc); c.height = Math.round(i.naturalHeight * sc);
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    return asUrl ? c.toDataURL('image/jpeg', q) : new Promise(r => c.toBlob(r, 'image/jpeg', q));
+  };
+  const blob = await draw(1800, 0.82, false);
+  const thumb = draw(420, 0.72, true);
+  URL.revokeObjectURL(u);
+  return {id: uid(), blob, thumb};
+}
+const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+const dataURLToBlob = async d => (await fetch(d)).blob();
+
+/* ---------- Theme ---------- */
+function applyTheme() {
+  document.body.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'nacht' ? '#0B1533' : '#EEF3F8';
+  localStorage.setItem('wir-theme', theme);
+  drawStars();
+  $('#btnTheme').innerHTML = theme === 'nacht'
+    ? '<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  if (globe) styleGlobe();
+  if (flat) renderFlat();
+}
+function drawStars() {
+  const c = $('#stars'), dpr = devicePixelRatio || 1;
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr; c.style.width = innerWidth + 'px'; c.style.height = innerHeight + 'px';
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 220; k++) {
+    g.fillStyle = `rgba(243,238,226,${0.15 + rnd() * 0.6})`;
+    g.beginPath(); g.arc(rnd() * c.width, rnd() * c.height, (rnd() * 1.1 + 0.2) * dpr, 0, 6.3); g.fill();
+  }
+}
+
+/* ---------- Globe ---------- */
+function initGlobe() {
+  const el = $('#globe');
+  globe = Globe({animateIn: true})(el)
+    .backgroundColor('rgba(0,0,0,0)')
+    .showAtmosphere(true).atmosphereAltitude(0.2)
+    .polygonsData(features)
+    .polygonSideColor(() => 'rgba(0,0,0,0)')
+    .polygonsTransitionDuration(600)
+    .onPolygonClick(f => openCountry(f.properties._iso))
+    .pointLat('lat').pointLng('lng')
+    .pointAltitude(0.015).pointRadius(0.32).pointsMerge(false)
+    .pointsTransitionDuration(600)
+    .onPointClick(p => openPlace(p.id))
+    .ringLat('lat').ringLng('lng').ringMaxRadius(5).ringPropagationSpeed(2.2).ringRepeatPeriod(1100)
+    .arcStartLat(d => d.a.lat).arcStartLng(d => d.a.lng).arcEndLat(d => d.b.lat).arcEndLng(d => d.b.lng)
+    .arcDashLength(0.45).arcDashGap(0.25).arcDashAnimateTime(2800).arcStroke(0.45).arcAltitudeAutoScale(0.35)
+    .width(innerWidth).height(innerHeight);
+  const ctl = globe.controls();
+  ctl.autoRotate = true; ctl.autoRotateSpeed = 0.35; ctl.enableDamping = true;
+  let t; el.addEventListener('pointerdown', () => { ctl.autoRotate = false; clearTimeout(t); t = setTimeout(() => ctl.autoRotate = true, 12000); });
+  globe.pointOfView({lat: 48, lng: 10, altitude: 2.4}, 0);
+  styleGlobe();
+}
+function styleGlobe() {
+  const {visited, wish} = countryStatus();
+  const V = css('--visited'), W = css('--wish'), L = css('--land'), S = css('--stroke');
+  const mat = globe.globeMaterial();
+  mat.color.set(css('--ocean'));
+  if (mat.emissive) mat.emissive.set(theme === 'nacht' ? '#0A1435' : '#BFD6EA');
+  if ('shininess' in mat) mat.shininess = theme === 'nacht' ? 8 : 2;
+  globe.atmosphereColor(css('--atmo'))
+    .polygonCapColor(f => visited.has(f.properties._iso) ? V : wish.has(f.properties._iso) ? hexA(W, .55) : L)
+    .polygonStrokeColor(() => S)
+    .polygonAltitude(f => visited.has(f.properties._iso) ? 0.018 : 0.006)
+    .pointColor(p => p.status === 'visited' ? (theme === 'nacht' ? '#FFF6DE' : '#0E5E50') : W)
+    .pointsData(cities())
+    .arcColor(() => [hexA(V, 0), hexA(theme === 'nacht' ? '#FFF6DE' : V, .95), hexA(V, 0)])
+    .arcsData(tripArcs())
+    .ringColor(() => t => hexA(V, 1 - t))
+    .ringsData(lastAdded ? [lastAdded] : []);
+}
+function hexA(hex, a) {
+  const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+function tripArcs() {
+  const groups = {};
+  cities().filter(c => c.status === 'visited' && c.trip).forEach(c => (groups[c.trip] ||= []).push(c));
+  const arcs = [];
+  Object.values(groups).forEach(g => {
+    g.sort((a, b) => (a.from || '').localeCompare(b.from || ''));
+    for (let k = 1; k < g.length; k++) arcs.push({a: g[k - 1], b: g[k]});
+  });
+  return arcs;
+}
+
+/* ---------- Flat map ---------- */
+function renderFlat() {
+  const el = $('#flat'); el.innerHTML = '';
+  const w = innerWidth, h = innerHeight;
+  const {visited, wish} = countryStatus();
+  const svg = d3.select(el).append('svg').attr('viewBox', `0 0 ${w} ${h}`);
+  const proj = d3.geoNaturalEarth1().fitExtent([[0, 0], [w, h]], {type: 'Sphere'});
+  const path = d3.geoPath(proj);
+  const g = svg.append('g');
+  g.append('path').datum({type: 'Sphere'}).attr('d', path).attr('fill', css('--ocean')).attr('stroke', css('--stroke')).attr('stroke-width', .6);
+  g.append('path').datum(d3.geoGraticule10()).attr('d', path).attr('fill', 'none').attr('stroke', css('--stroke')).attr('stroke-width', .3).attr('opacity', .5);
+  g.selectAll('path.c').data(features).join('path').attr('class', 'c').attr('d', path)
+    .attr('fill', f => visited.has(f.properties._iso) ? css('--visited') : wish.has(f.properties._iso) ? hexA(css('--wish'), .55) : css('--land'))
+    .attr('stroke', css('--stroke')).attr('stroke-width', .4).attr('vector-effect', 'non-scaling-stroke')
+    .on('click', (e, f) => openCountry(f.properties._iso));
+  const pts = g.selectAll('circle').data(cities()).join('circle')
+    .attr('cx', d => proj([d.lng, d.lat])[0]).attr('cy', d => proj([d.lng, d.lat])[1]).attr('r', 4)
+    .attr('fill', d => d.status === 'visited' ? (theme === 'nacht' ? '#FFF6DE' : '#0E5E50') : css('--wish'))
+    .attr('stroke', css('--bg')).attr('stroke-width', 1.2)
+    .on('click', (e, d) => { e.stopPropagation(); openPlace(d.id); });
+  const sb = path.bounds({type: 'Sphere'}); const kMin = Math.max(1, h / (sb[1][1] - sb[0][1]));
+  const zoom = d3.zoom().scaleExtent([kMin, 16]).translateExtent(sb).on('zoom', e => {
+    g.attr('transform', e.transform);
+    pts.attr('r', 4 / Math.sqrt(e.transform.k)).attr('stroke-width', 1.2 / e.transform.k);
+  });
+  svg.call(zoom);
+  const prev = flat && flat.w === w ? d3.zoomTransform(flat.svg.node()) : null;
+  flat = {svg, zoom, proj, w, h};
+  if (prev && prev.k > 1) svg.call(zoom.transform, prev);
+  else {
+    const vis = places.filter(p => p.status === 'visited' && p.lat != null);
+    const c = vis.length ? [d3.mean(vis, p => p.lng), d3.mean(vis, p => p.lat)] : [10, 48];
+    const [x, y] = proj(c), k = Math.max(kMin, 2.6);
+    svg.call(zoom.transform, zoom.constrain()(d3.zoomIdentity.translate(w / 2 - x * k, h * 0.45 - y * k).scale(k), [[0, 0], [w, h]], sb));
+  }
+}
+function flyTo(p) {
+  if (!p || p.lat == null) return;
+  if (view === 'globe' && globe) {
+    globe.controls().autoRotate = false;
+    globe.pointOfView({lat: p.lat, lng: p.lng, altitude: p.kind === 'country' ? 1.4 : 0.9}, 1600);
+  } else if (flat) {
+    const [x, y] = flat.proj([p.lng, p.lat]); const k = p.kind === 'country' ? 3 : 6;
+    flat.svg.transition().duration(1200).call(flat.zoom.transform, flat.zoom.constrain()(d3.zoomIdentity.translate(flat.w / 2 - x * k, flat.h * 0.32 - y * k).scale(k), [[0, 0], [flat.w, flat.h]], flat.zoom.translateExtent()));
+  }
+}
+function refreshMap() { if (globe) styleGlobe(); if (view === 'flat') renderFlat(); updateHeadline(); }
+function setView(v) {
+  view = v; localStorage.setItem('wir-view', v); document.body.dataset.view = v;
+  document.querySelectorAll('.switch button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'flat') renderFlat();
+}
+
+/* ---------- Headline ---------- */
+function updateHeadline() {
+  const {visited} = countryStatus();
+  const nc = cities().filter(c => c.status === 'visited').length;
+  $('#headline').innerHTML = visited.size || nc
+    ? `<b>${visited.size}</b> ${visited.size === 1 ? 'Land' : 'Länder'}, <b>${nc}</b> ${nc === 1 ? 'Stadt' : 'Städte'}`
+    : 'Unsere Welt, noch ganz leer';
+}
+
+/* ---------- Sheet ---------- */
+let sheetOnClose = null;
+function openSheet(html, after) {
+  $('#sheetBody').innerHTML = html; $('#sheetBody').scrollTop = 0;
+  $('#sheet').classList.add('on'); $('#scrim').classList.add('on');
+  if (after) after($('#sheetBody'));
+}
+function closeSheet() {
+  $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on');
+  document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === 'map'));
+  if (sheetOnClose) { sheetOnClose(); sheetOnClose = null; }
+}
+$('#scrim').onclick = closeSheet;
+(() => { // drag to close
+  let y0 = null, dy = 0; const sh = $('#sheet');
+  const start = e => { y0 = e.touches[0].clientY; sh.style.transition = 'none'; };
+  const move = e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; };
+  const end = () => { sh.style.transition = ''; sh.style.transform = ''; if (dy > 110) closeSheet(); y0 = null; dy = 0; };
+  $('#grab').addEventListener('touchstart', start, {passive: true});
+  $('#grab').addEventListener('touchmove', move, {passive: true});
+  $('#grab').addEventListener('touchend', end);
+})();
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2200); }
+
+/* ---------- Format ---------- */
+const fmtD = d => d ? new Date(d + 'T12:00').toLocaleDateString('de-DE', {day: 'numeric', month: 'short', year: 'numeric'}) : '';
+function fmtRange(a, b) {
+  if (!a) return '';
+  if (!b || a === b) return fmtD(a);
+  const A = new Date(a + 'T12:00'), B = new Date(b + 'T12:00');
+  if (A.getFullYear() === B.getFullYear()) return `${A.toLocaleDateString('de-DE', {day: 'numeric', month: 'short'})} – ${fmtD(b)}`;
+  return `${fmtD(a)} – ${fmtD(b)}`;
+}
+const days = p => p.from ? Math.max(1, Math.round((new Date((p.to || p.from) + 'T12:00') - new Date(p.from + 'T12:00')) / 864e5) + 1) : 0;
+
+/* ---------- Add / Edit ---------- */
+function editorHTML(p) {
+  const trips = [...new Set(places.map(x => x.trip).filter(Boolean))];
+  return `
+  <h2>${p.id ? 'Bearbeiten' : 'Neuer Ort'}</h2>
+  <p class="sub">${p.id ? esc(p.name) : 'Wo wart ihr, oder wo wollt ihr hin?'}</p>
+  ${p.id ? '' : `<div class="seg" id="segKind"><button data-k="city" class="${p.kind === 'city' ? 'on' : ''}">Stadt</button><button data-k="country" class="${p.kind === 'country' ? 'on' : ''}">Land</button></div>`}
+  <div class="seg" id="segStatus"><button data-s="visited" class="${p.status === 'visited' ? 'on' : ''}">Waren wir</button><button data-s="wish" class="${p.status === 'wish' ? 'on' : ''}">Wollen wir hin</button></div>
+  <div id="pickWrap"></div>
+  <div class="field"><label>Reise</label><input class="input" id="fTrip" list="tripList" placeholder="z. B. Toskana 2024" value="${esc(p.trip)}"><datalist id="tripList">${trips.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+  <div class="row2 field"><div><label>Von</label><input class="input" type="date" id="fFrom" value="${esc(p.from)}"></div><div><label>Bis</label><input class="input" type="date" id="fTo" value="${esc(p.to)}"></div></div>
+  <div class="field"><label>Erinnerungen</label><textarea class="input" id="fNotes" placeholder="Was war besonders? Lieblingsrestaurant, schönster Moment …">${esc(p.notes)}</textarea></div>
+  <div class="field"><label>Fotos</label><div class="photos-in" id="phIn"></div></div>
+  <div class="btns"><button class="btn" id="fSave">Speichern</button></div>`;
+}
+function openEditor(existing, preset) {
+  const p = existing ? {...existing, photos: [...(existing.photos || [])]} : Object.assign({kind: 'city', status: 'visited', photos: []}, preset || {});
+  const newPhotos = [];   // {id, blob, thumb}
+  const removed = [];
+  let picked = existing ? {name: p.name, cc: p.cc, lat: p.lat, lng: p.lng, country: p.country} : (preset && preset.name ? {...preset} : null);
+  openSheet(editorHTML(p), body => {
+    const segK = body.querySelector('#segKind');
+    if (segK) segK.onclick = e => { const b = e.target.closest('button'); if (!b) return; p.kind = b.dataset.k; picked = null; segK.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderPick(); };
+    body.querySelector('#segStatus').onclick = e => { const b = e.target.closest('button'); if (!b) return; p.status = b.dataset.s; body.querySelectorAll('#segStatus button').forEach(x => x.classList.toggle('on', x === b)); };
+    const renderPick = () => {
+      const w = body.querySelector('#pickWrap');
+      if (existing) { w.innerHTML = ''; return; }
+      if (picked) {
+        w.innerHTML = `<div class="picked"><span class="dot ${p.status === 'wish' ? 'wish' : ''}"></span>${esc(picked.name)}${picked.country && p.kind === 'city' ? `<span style="font-weight:400;color:var(--muted)">, ${esc(picked.country)}</span>` : ''}<button id="unpick">Ändern</button></div>`;
+        w.querySelector('#unpick').onclick = () => { picked = null; renderPick(); };
+        return;
+      }
+      w.innerHTML = `<div class="field"><label>${p.kind === 'city' ? 'Stadt suchen' : 'Land suchen'}</label><input class="input" id="fSearch" placeholder="${p.kind === 'city' ? 'z. B. Lissabon' : 'z. B. Portugal'}" autocomplete="off"></div><div class="results" id="res"></div>`;
+      const inp = w.querySelector('#fSearch'), res = w.querySelector('#res');
+      let tm, ctrl;
+      inp.oninput = () => {
+        const q = inp.value.trim(); clearTimeout(tm);
+        if (q.length < 2) { res.innerHTML = ''; return; }
+        if (p.kind === 'country') {
+          const ql = q.toLowerCase();
+          const hits = features.filter(f => f.properties._de.toLowerCase().includes(ql) || f.properties.NAME.toLowerCase().includes(ql)).slice(0, 8);
+          res.innerHTML = hits.map(f => `<button data-iso="${f.properties._iso}">${esc(f.properties._de)}<small>${esc(CONT_DE[f.properties.CONTINENT] || '')}</small></button>`).join('') || `<button disabled>Kein Land gefunden</button>`;
+          return;
+        }
+        tm = setTimeout(async () => {
+          try {
+            ctrl && ctrl.abort(); ctrl = new AbortController();
+            res.innerHTML = `<button disabled>Suche …</button>`;
+            const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=7&accept-language=de&featureType=settlement&q=${encodeURIComponent(q)}`, {signal: ctrl.signal});
+            const js = await r.json();
+            res._data = js;
+            res.innerHTML = js.map((h, k) => {
+              const a = h.address || {};
+              const name = h.name || a.city || a.town || a.village || h.display_name.split(',')[0];
+              const sub = [a.state, a.country].filter(Boolean).join(', ');
+              return `<button data-k="${k}">${esc(name)}<small>${esc(sub)}</small></button>`;
+            }).join('') || `<button disabled>Nichts gefunden, anders schreiben?</button>`;
+          } catch (err) { if (err.name !== 'AbortError') res.innerHTML = `<button disabled>Suche braucht Internet. Bitte Verbindung prüfen.</button>`; }
+        }, 450);
+      };
+      res.onclick = e => {
+        const b = e.target.closest('button'); if (!b || b.disabled) return;
+        if (b.dataset.iso) {
+          const f = byIso[b.dataset.iso]; const c = d3.geoCentroid(f);
+          picked = {name: f.properties._de, cc: f.properties._iso, lat: c[1], lng: c[0], country: f.properties._de};
+        } else {
+          const h = res._data[+b.dataset.k], a = h.address || {};
+          const cc = (a.country_code || '').toUpperCase();
+          picked = {name: h.name || a.city || a.town || a.village || h.display_name.split(',')[0], cc, country: cc ? ccName(cc) : (a.country || ''), lat: +h.lat, lng: +h.lon};
+        }
+        renderPick(); flyTo({...picked, kind: p.kind});
+      };
+      setTimeout(() => inp.focus(), 350);
+    };
+    renderPick();
+
+    const renderPh = () => {
+      const w = body.querySelector('#phIn');
+      const all = [...p.photos.map(id => ({id, thumb: thumbs[id]})), ...newPhotos];
+      w.innerHTML = all.map(x => `<div class="ph" style="background-image:url('${x.thumb}')"><button data-rm="${x.id}">×</button></div>`).join('') + `<button class="addph" id="addPh">+</button>`;
+      w.querySelector('#addPh').onclick = () => { $('#filePhotos').value = ''; $('#filePhotos').click(); };
+      w.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+        const id = b.dataset.rm; const i = newPhotos.findIndex(x => x.id === id);
+        if (i > -1) newPhotos.splice(i, 1); else { p.photos = p.photos.filter(x => x !== id); removed.push(id); }
+        renderPh();
+      });
+    };
+    $('#filePhotos').onchange = async e => {
+      const files = [...e.target.files]; if (!files.length) return;
+      toast(files.length > 1 ? `${files.length} Fotos werden vorbereitet …` : 'Foto wird vorbereitet …');
+      for (const f of files) { try { newPhotos.push(await processPhoto(f)); renderPh(); } catch (err) { toast('Ein Foto ließ sich nicht öffnen'); } }
+    };
+    renderPh();
+
+    body.querySelector('#fSave').onclick = async () => {
+      if (!existing && !picked) { toast(p.kind === 'city' ? 'Bitte zuerst eine Stadt auswählen' : 'Bitte zuerst ein Land auswählen'); return; }
+      const rec = {
+        ...p, ...(existing ? {} : picked),
+        id: p.id || uid(),
+        trip: body.querySelector('#fTrip').value.trim(),
+        from: body.querySelector('#fFrom').value, to: body.querySelector('#fTo').value,
+        notes: body.querySelector('#fNotes').value.trim(),
+        photos: [...p.photos, ...newPhotos.map(x => x.id)],
+        created: p.created || Date.now(), updated: Date.now()
+      };
+      if (rec.to && rec.from && rec.to < rec.from) [rec.from, rec.to] = [rec.to, rec.from];
+      for (const ph of newPhotos) { await put('photos', {id: ph.id, blob: ph.blob, thumb: ph.thumb}); thumbs[ph.id] = ph.thumb; }
+      for (const id of removed) { await del('photos', id); delete thumbs[id]; }
+      await put('places', rec);
+      const i = places.findIndex(x => x.id === rec.id); if (i > -1) places[i] = rec; else places.push(rec);
+      lastAdded = rec.kind === 'city' ? rec : null;
+      refreshMap(); closeSheet(); flyTo(rec);
+      toast(existing ? 'Gespeichert' : rec.status === 'visited' ? `${rec.name} ist jetzt auf eurer Karte` : `${rec.name} steht auf der Wunschliste`);
+      setTimeout(() => { lastAdded = null; if (globe) globe.ringsData([]); }, 6000);
+    };
+  });
+}
+
+/* ---------- Detail ---------- */
+function openPlace(id) {
+  const p = places.find(x => x.id === id); if (!p) return;
+  flyTo(p);
+  const hero = p.photos && p.photos[0] ? thumbs[p.photos[0]] : null;
+  const range = fmtRange(p.from, p.to);
+  openSheet(`
+    <div class="hero ${hero ? '' : 'empty'}" ${hero ? `style="background-image:url('${hero}')"` : ''}></div>
+    <h2>${esc(p.name)}</h2>
+    <p class="sub">${p.kind === 'city' ? esc(p.country) : 'Land'}</p>
+    <div class="meta">
+      <span class="status ${p.status === 'wish' ? 'wish' : ''}"><i></i>${p.status === 'wish' ? 'Wunschliste' : 'Waren wir'}</span>
+      ${range ? `<span class="status">${esc(range)}</span>` : ''}
+      ${p.trip ? `<span class="status">${esc(p.trip)}</span>` : ''}
+    </div>
+    ${p.notes ? `<p class="notes">${esc(p.notes)}</p>` : ''}
+    ${p.photos && p.photos.length ? `<div class="grid">${p.photos.map((ph, k) => `<button data-ph="${k}" style="background-image:url('${thumbs[ph] || ''}')"></button>`).join('')}</div>` : ''}
+    <div class="btns">
+      ${p.status === 'wish' ? `<button class="btn" id="dDone">Waren wir jetzt</button>` : ''}
+      <button class="btn ghost" id="dEdit">Bearbeiten und Fotos</button>
+      ${p.kind === 'city' && p.cc ? `<button class="btn ghost" id="dCountry">Alles in ${esc(p.country)}</button>` : ''}
+      <button class="btn danger" id="dDel">Ort löschen</button>
+    </div>`, body => {
+    body.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => openViewer(p.photos, +b.dataset.ph));
+    body.querySelector('#dEdit').onclick = () => openEditor(p);
+    const dc = body.querySelector('#dCountry'); if (dc) dc.onclick = () => openCountry(p.cc);
+    const dd = body.querySelector('#dDone'); if (dd) dd.onclick = async () => { p.status = 'visited'; p.updated = Date.now(); await put('places', p); refreshMap(); toast(`${p.name} abgehakt`); openPlace(p.id); };
+    const del1 = body.querySelector('#dDel');
+    del1.onclick = async () => {
+      if (!del1.dataset.sure) { del1.dataset.sure = 1; del1.textContent = 'Wirklich löschen? Nochmal tippen'; return; }
+      for (const ph of p.photos || []) { await del('photos', ph); delete thumbs[ph]; }
+      await del('places', p.id); places = places.filter(x => x.id !== p.id);
+      refreshMap(); closeSheet(); toast('Gelöscht');
+    };
+  });
+}
+
+function openCountry(iso) {
+  const f = byIso[iso]; if (!f) return;
+  const name = f.properties._de;
+  const c = d3.geoCentroid(f);
+  flyTo({lat: c[1], lng: c[0], kind: 'country'});
+  const {visited, wish} = countryStatus();
+  const inC = places.filter(p => p.cc === iso);
+  const countryRec = inC.find(p => p.kind === 'country');
+  const st = visited.has(iso) ? 'visited' : wish.has(iso) ? 'wish' : null;
+  openSheet(`
+    <h2>${esc(name)}</h2>
+    <p class="sub">${esc(CONT_DE[f.properties.CONTINENT] || '')}</p>
+    <div class="meta">${st ? `<span class="status ${st === 'wish' ? 'wish' : ''}"><i></i>${st === 'wish' ? 'Wunschliste' : 'Waren wir'}</span>` : `<span class="status" style="opacity:.7">Noch nicht bereist</span>`}</div>
+    ${inC.filter(p => p.kind === 'city').length ? `<div class="list">${inC.filter(p => p.kind === 'city').map(itemHTML).join('')}</div>` : ''}
+    <div class="btns" style="margin-top:16px">
+      <button class="btn" id="cCity">Stadt in ${esc(name)} hinzufügen</button>
+      ${!countryRec && st !== 'visited' ? `<button class="btn ghost" id="cVisit">Land als bereist markieren</button>` : ''}
+      ${!countryRec && !st ? `<button class="btn ghost" id="cWish">Auf die Wunschliste</button>` : ''}
+      ${countryRec ? `<button class="btn ghost" id="cOpen">Land-Eintrag öffnen</button>` : ''}
+    </div>`, body => {
+    bindItems(body);
+    body.querySelector('#cCity').onclick = () => { openEditor(null, {kind: 'city', status: st === 'wish' ? 'wish' : 'visited'}); setTimeout(() => { const s = $('#fSearch'); if (s) { s.value = ''; s.placeholder = `Stadt in ${name}`; } }, 50); };
+    const mk = async status => {
+      const rec = {id: uid(), kind: 'country', name, cc: iso, country: name, lat: c[1], lng: c[0], status, photos: [], created: Date.now(), updated: Date.now()};
+      await put('places', rec); places.push(rec); refreshMap(); toast(status === 'visited' ? `${name} ist markiert` : `${name} steht auf der Wunschliste`); openCountry(iso);
+    };
+    const v = body.querySelector('#cVisit'); if (v) v.onclick = () => mk('visited');
+    const w = body.querySelector('#cWish'); if (w) w.onclick = () => mk('wish');
+    const o = body.querySelector('#cOpen'); if (o) o.onclick = () => openPlace(countryRec.id);
+  });
+}
+
+function itemHTML(p) {
+  const th = p.photos && p.photos[0] && thumbs[p.photos[0]];
+  return `<button class="item" data-id="${p.id}">
+    <span class="th" ${th ? `style="background-image:url('${th}')"` : ''}>${th ? '' : esc(p.name.charAt(0))}</span>
+    <span class="tx"><b>${esc(p.name)}</b><small>${esc([p.kind === 'city' ? p.country : 'Land', fmtRange(p.from, p.to)].filter(Boolean).join(', '))}</small></span>
+    <span class="dot ${p.status === 'wish' ? 'wish' : ''}"></span></button>`;
+}
+function bindItems(body) { body.querySelectorAll('.item[data-id]').forEach(b => b.onclick = () => openPlace(b.dataset.id)); }
+
+/* ---------- Tabs ---------- */
+function openList(filter = 'all', q = '') {
+  const render = () => {
+    let arr = places.slice();
+    if (filter !== 'all') arr = arr.filter(p => p.status === filter);
+    if (q) { const ql = q.toLowerCase(); arr = arr.filter(p => [p.name, p.country, p.trip, p.notes].join(' ').toLowerCase().includes(ql)); }
+    arr.sort((a, b) => (b.from || '').localeCompare(a.from || '') || b.created - a.created);
+    const groups = {};
+    arr.forEach(p => { const k = p.status === 'wish' ? 'Wunschliste' : p.from ? p.from.slice(0, 4) : 'Ohne Datum'; (groups[k] ||= []).push(p); });
+    const order = Object.keys(groups).sort((a, b) => (a === 'Wunschliste') - (b === 'Wunschliste') || (a === 'Ohne Datum') - (b === 'Ohne Datum') || b.localeCompare(a));
+    return arr.length ? order.map(k => `<div class="group">${k}</div><div class="list">${groups[k].map(itemHTML).join('')}</div>`).join('')
+      : `<div class="empty-state"><p>${places.length ? 'Nichts gefunden' : 'Noch keine Orte'}</p>${places.length ? 'Anderen Suchbegriff probieren.' : 'Tippt auf Plus und tragt euren ersten gemeinsamen Ort ein.'}</div>`;
+  };
+  openSheet(`
+    <h2>Orte</h2><p class="sub">${places.length} ${places.length === 1 ? 'Eintrag' : 'Einträge'}</p>
+    <div class="field"><input class="input" id="lq" placeholder="Suchen" value="${esc(q)}"></div>
+    <div class="chips" id="lf"><button data-f="all">Alle</button><button data-f="visited">Waren wir</button><button data-f="wish">Wunschliste</button></div>
+    <div id="lout">${render()}</div>`, body => {
+    const mark = () => body.querySelectorAll('#lf button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+    mark(); bindItems(body);
+    body.querySelector('#lf').onclick = e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; mark(); body.querySelector('#lout').innerHTML = render(); bindItems(body); };
+    body.querySelector('#lq').oninput = e => { q = e.target.value.trim(); body.querySelector('#lout').innerHTML = render(); bindItems(body); };
+  });
+}
+
+function openTrips() {
+  const groups = {};
+  places.filter(p => p.trip).forEach(p => (groups[p.trip] ||= []).push(p));
+  const trips = Object.entries(groups).map(([name, ps]) => {
+    const froms = ps.map(p => p.from).filter(Boolean).sort(), tos = ps.map(p => p.to || p.from).filter(Boolean).sort();
+    return {name, ps, from: froms[0], to: tos[tos.length - 1]};
+  }).sort((a, b) => (b.from || '').localeCompare(a.from || ''));
+  openSheet(`
+    <h2>Reisen</h2><p class="sub">Orte mit gleichem Reisenamen werden auf dem Globus mit Linien verbunden.</p>
+    ${trips.length ? trips.map(t => {
+      const th = t.ps.map(p => p.photos && p.photos[0] && thumbs[p.photos[0]]).find(Boolean);
+      return `<button class="item" data-trip="${esc(t.name)}"><span class="th" ${th ? `style="background-image:url('${th}')"` : ''}>${th ? '' : esc(t.name.charAt(0))}</span>
+      <span class="tx"><b>${esc(t.name)}</b><small>${esc([fmtRange(t.from, t.to), `${t.ps.length} ${t.ps.length === 1 ? 'Ort' : 'Orte'}`].filter(Boolean).join(', '))}</small></span></button>`;
+    }).join('') : `<div class="empty-state"><p>Noch keine Reisen</p>Beim Eintragen eines Ortes einfach einen Reisenamen vergeben.</div>`}`, body => {
+    body.querySelectorAll('[data-trip]').forEach(b => b.onclick = () => {
+      const t = trips.find(x => x.name === b.dataset.trip);
+      const first = t.ps.find(p => p.lat != null); if (first) flyTo({...first, kind: 'country'});
+      openSheet(`<h2>${esc(t.name)}</h2><p class="sub">${esc(fmtRange(t.from, t.to))}</p><div class="list">${t.ps.sort((a, b) => (a.from || '').localeCompare(b.from || '')).map(itemHTML).join('')}</div>`, bindItems);
+    });
+  });
+}
+
+function openStats() {
+  const {visited, wish} = countryStatus();
+  const vc = cities().filter(c => c.status === 'visited');
+  const pct = Math.round(visited.size / 195 * 1000) / 10;
+  const contTotal = {}, contV = {};
+  features.forEach(f => { const k = f.properties.CONTINENT; if (!CONT_DE[k] || k === 'Antarctica') return; contTotal[k] = (contTotal[k] || 0) + 1; if (visited.has(f.properties._iso)) contV[k] = (contV[k] || 0) + 1; });
+  const nCont = Object.keys(contV).length;
+  const photos = places.reduce((s, p) => s + (p.photos ? p.photos.length : 0), 0);
+  const totalDays = places.filter(p => p.status === 'visited' && p.kind === 'city').reduce((s, p) => s + days(p), 0);
+  openSheet(`
+    <h2>Unsere Zahlen</h2>
+    <div class="bign">${visited.size}</div>
+    <p>${visited.size === 1 ? 'Land' : 'Länder'} gemeinsam bereist, ${String(pct).replace('.', ',')} % der Welt</p>
+    <div class="ring"><i style="width:0" id="pbar"></i></div>
+    <div class="kpis">
+      <div><b>${vc.length}</b><span>Städte</span></div>
+      <div><b>${nCont}<span style="font-size:24px;color:var(--muted)"> / 6</span></b><span>Kontinente</span></div>
+      <div><b>${totalDays}</b><span>Reisetage</span></div>
+      <div><b>${photos}</b><span>Fotos</span></div>
+      <div><b>${new Set(places.map(p => p.trip).filter(Boolean)).size}</b><span>Reisen</span></div>
+      <div><b>${wish.size + cities().filter(c => c.status === 'wish').length}</b><span>Auf der Wunschliste</span></div>
+    </div>
+    <div class="group" style="margin-top:0">Nach Kontinent</div>
+    <div class="cont">${Object.keys(contTotal).sort((a, b) => (contV[b] || 0) - (contV[a] || 0)).map(k => `<div><span>${CONT_DE[k]}</span><span class="bar"><i style="width:${(contV[k] || 0) / contTotal[k] * 100}%"></i></span><em>${contV[k] || 0}</em></div>`).join('')}</div>`, body => {
+    requestAnimationFrame(() => requestAnimationFrame(() => { body.querySelector('#pbar').style.width = Math.min(100, pct) + '%'; }));
+  });
+}
+
+/* ---------- Settings / Export ---------- */
+function openSettings() {
+  openSheet(`
+    <h2>Einstellungen</h2><p class="sub">Design, Teilen und Sicherung</p>
+    <div class="field"><label>Design</label></div>
+    <div class="themepick">
+      <button data-t="nacht" class="${theme === 'nacht' ? 'on' : ''}" style="background:#13204A;color:#F3EEE2"><div class="sw" style="background:radial-gradient(circle at 60% 60%,#1D2C5E 0 30%,#0F1D45 31%);"><span style="position:absolute;left:38%;top:44%;width:10px;height:10px;border-radius:50%;background:#E9B85C;box-shadow:0 0 12px #E9B85C"></span></div>Nachthimmel</button>
+      <button data-t="hell" class="${theme === 'hell' ? 'on' : ''}" style="background:#FFFFFF;color:#16253D"><div class="sw" style="background:radial-gradient(circle at 60% 60%,#F7F9FC 0 30%,#D4E4F2 31%);"><span style="position:absolute;left:38%;top:44%;width:10px;height:10px;border-radius:50%;background:#1E9C86"></span></div>Hell</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="sExport">Reisen an meine Frau senden</button>
+      <button class="btn ghost" id="sImport">Reisen von ihr übernehmen</button>
+    </div>
+    <p class="hint">Senden erstellt eine Datei mit allen Orten und Fotos. Im Teilen-Menü AirDrop wählen. Sie öffnet „wir.“ auf ihrem iPhone, tippt auf „Reisen von ihr übernehmen“ (bei ihr: von dir) und wählt die Datei in „Dateien“ aus. Bestehende Orte werden zusammengeführt, nichts wird doppelt angelegt. Die Datei dient gleichzeitig als Sicherung.</p>`, body => {
+    body.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { theme = b.dataset.t; applyTheme(); body.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); });
+    body.querySelector('#sExport').onclick = exportData;
+    body.querySelector('#sImport').onclick = () => { $('#fileImport').value = ''; $('#fileImport').click(); };
+  });
+}
+async function exportData() {
+  if (!places.length) { toast('Noch nichts zum Senden'); return; }
+  toast('Datei wird erstellt …');
+  const photos = await getAll('photos');
+  const out = {app: 'wir.', version: 1, exported: new Date().toISOString(), places, photos: []};
+  for (const ph of photos) out.photos.push({id: ph.id, thumb: ph.thumb, data: await blobToDataURL(ph.blob)});
+  const name = `wir-reisen-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([JSON.stringify(out)], name, {type: 'application/json'});
+  try {
+    if (navigator.canShare && navigator.canShare({files: [file]})) { await navigator.share({files: [file], title: 'Unsere Reisen'}); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('#fileImport').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const js = JSON.parse(await f.text());
+    if (js.app !== 'wir.' || !Array.isArray(js.places)) throw new Error('format');
+    let nNew = 0, nUpd = 0;
+    for (const ph of js.photos || []) {
+      if (thumbs[ph.id]) continue;
+      await put('photos', {id: ph.id, blob: await dataURLToBlob(ph.data), thumb: ph.thumb}); thumbs[ph.id] = ph.thumb;
+    }
+    for (const p of js.places) {
+      const i = places.findIndex(x => x.id === p.id);
+      if (i < 0) { places.push(p); await put('places', p); nNew++; }
+      else if ((p.updated || 0) > (places[i].updated || 0)) { places[i] = p; await put('places', p); nUpd++; }
+    }
+    refreshMap(); closeSheet();
+    toast(nNew || nUpd ? `${nNew} neu, ${nUpd} aktualisiert` : 'Alles war schon da');
+  } catch (err) { toast('Das ist keine Reise-Datei von „wir.“'); }
+};
+
+/* ---------- Viewer ---------- */
+async function openViewer(ids, start) {
+  const tr = $('#track'); tr.innerHTML = ids.map(() => '<div><img alt=""></div>').join('');
+  $('#viewer').classList.add('on');
+  const urls = [];
+  ids.forEach(async (id, k) => {
+    const rec = await getOne('photos', id); if (!rec) return;
+    const u = URL.createObjectURL(rec.blob); urls.push(u); tr.children[k].firstChild.src = u;
+  });
+  const upd = () => { $('#vCount').textContent = `${Math.round(tr.scrollLeft / tr.clientWidth) + 1} / ${ids.length}`; };
+  requestAnimationFrame(() => { tr.scrollLeft = start * tr.clientWidth; upd(); });
+  tr.onscroll = upd;
+  $('#vClose').onclick = () => { $('#viewer').classList.remove('on'); urls.forEach(u => URL.revokeObjectURL(u)); tr.innerHTML = ''; };
+}
+
+/* ---------- Wiring ---------- */
+document.querySelectorAll('.switch button').forEach(b => b.onclick = () => setView(b.dataset.v));
+$('#btnAdd').onclick = () => openEditor(null);
+$('#btnTheme').onclick = () => { theme = theme === 'nacht' ? 'hell' : 'nacht'; applyTheme(); };
+$('#btnMenu').onclick = openSettings;
+document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav [data-tab]').forEach(x => x.classList.toggle('on', x === b));
+  const t = b.dataset.tab;
+  if (t === 'map') closeSheet(); else if (t === 'list') openList(); else if (t === 'stats') openStats(); else if (t === 'trips') openTrips();
+});
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawStars(); if (globe) globe.width(innerWidth).height(innerHeight); if (view === 'flat') renderFlat(); }, 200); });
+
+function makeIcon() {
+  const c = document.createElement('canvas'); c.width = c.height = 180; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(90, 80, 10, 90, 90, 120); gr.addColorStop(0, '#1D2C5E'); gr.addColorStop(1, '#0B1533');
+  g.fillStyle = gr; g.fillRect(0, 0, 180, 180);
+  g.fillStyle = '#F3EEE2'; g.font = '86px "Instrument Serif", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('wir.', 92, 92);
+  const l = document.createElement('link'); l.rel = 'apple-touch-icon'; l.href = c.toDataURL('image/png'); document.head.appendChild(l);
+}
+
+async function boot() {
+  applyTheme();
+  try { await openDB(); } catch (e) { toast('Speicher nicht verfügbar. Privates Surfen aus?'); }
+  try {
+    const geo = await (await fetch(GEO_URL)).json();
+    features = geo.features.filter(f => f.properties.ISO_A2 !== 'AQ' && f.properties.CONTINENT !== 'Antarctica').map(f => {
+      const p = f.properties;
+      p._iso = (p.ISO_A2 && p.ISO_A2 !== '-99') ? p.ISO_A2 : (ISO_FIX[p.ADM0_A3] || p.ADM0_A3);
+      p._de = ccName(p._iso); if (p._de === p._iso) p._de = p.NAME;
+      return f;
+    });
+    features.forEach(f => { if (!byIso[f.properties._iso]) byIso[f.properties._iso] = f; });
+  } catch (e) { toast('Karte braucht beim ersten Start Internet'); }
+  if (db) {
+    places = await getAll('places');
+    const phs = await getAll('photos'); phs.forEach(p => thumbs[p.id] = p.thumb);
+  }
+  if (window.Globe) initGlobe();
+  setView(view);
+  updateHeadline();
+  makeIcon();
+  setTimeout(() => $('#loading').classList.add('off'), 500);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+}
+document.fonts && document.fonts.ready ? document.fonts.ready.then(boot) : boot();
+})();
+</script>
+</body>
+</html>
